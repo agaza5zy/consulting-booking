@@ -1,0 +1,44 @@
+# Đối chiếu nghiệp vụ và kiểm thử
+
+Mỗi mã BR trong đặc tả có ít nhất một ca kiểm thử. Chạy `mvn verify` trong `backend` để chạy cả JUnit và IT/MySQL. Bảng này thể hiện ca phủ cho từng mã, không tuyên bố mọi nhánh đều có coverage 100%.
+
+| BR | Test | Tệp |
+|---|---|---|
+| BR-A1 | `BR_A1_registrationForcesStudentAndRejectsDuplicates`<br>`BR_A1_passwordAcceptsVietnameseUpperAndLowercase` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java)<br>[`SecurityTest.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/SecurityTest.java) |
+| BR-A2 | `BR_A2_fiveFailuresPersistAndUnlockAfterFifteenMinutes` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-A3 | `BR_A3_jwtExpiresAtEightHoursAndRejectsTampering`<br>`BR_A3_longVietnamesePasswordsRemainDistinctBeyondBcryptLimit` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java)<br>[`SecurityTest.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/SecurityTest.java) |
+| BR-A4 | `BR_A4_resetStoresOnlyHashIsSingleUseAndExpires` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-A5 | `BR_A5_temporaryPasswordAllowsOnlyPasswordChange` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-A6 | `BR_A6_profileUpdatesOnlyPermittedFields` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-B1 | `BR_B1_checksAvailabilityBeforeBlockAndRollsBack`<br>`BR_B1_enforcesLeadTimeMaximumAndOverlapInOrder`<br>`BR_B1_validatesModeTopicAndActiveFieldAfterPolicyChecks`<br>`BR_B1_concurrentDifferentSlotsCannotExceedStudentLimit`<br>`BR_B1_paginatedListHasBoundedQueriesAndCorrectOwnership` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-B2 | `BR_B2_createsPendingHeldCodeAndLecturerNotice` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-B3 | `BR_B3_validatesMagicAndRestrictsDownloadToParticipants`<br>`BR_B3_rejectsMismatchedMimeAndOversizedAttachments` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java)<br>[`SecurityTest.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/SecurityTest.java) |
+| BR-B4 | `BR_B4_concurrentSameSlotHasExactlyOneWinner`<br>`BR_B4_databaseUniqueGeneratedColumnBlocksBypass` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-C1 | `BR_C1_cancellationAllowsExactBoundaryButRejectsOneSecondLate` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-C2 | `BR_C2_lockingLecturerCancelsNearFutureAndClosesSlot` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-D1 | `BR_D1_acceptRejectAndOwnershipAreEnforced` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-D2 | `BR_D2_cancelledRequestCanNoLongerBeAccepted` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-D3 | `BR_D3_expirationIsPerAppointmentAndIdempotent`<br>`BR_D3_pendingAtStartExpiresEvenBeforeRespondWindow` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-E1 | `BR_E1_reminderWindowsSendOnceAndOneHourMarksBothFlags`<br>`BR_E1_twentyFourHourReminderThenOneHourReminder` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-E2 | `BR_E2_confirmedTransitionsAtStartAndDoesNotRepeat` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-E3 | `BR_E3_resultRequiresStartOwnerAndNotesAndTerminalIsFinal` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-E4 | `BR_E4_noShowThresholdBlocksAndAdminCanUnblock`<br>`BR_E4_adminCanResetCounterWithoutRemovingBookingBlock` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-E5 | `BR_E5_completedOnlyUniqueAndSevenDayBoundary` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-L1 | `BR_L1_auditsLoginAppointmentAndConfigurationChangesWithoutSecrets` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-M1 | `BR_M1_excelCommitsValidRowsAndReportsInvalidRows`<br>`BR_M1_adminCanEditStudentEmailAndCodeAndDuplicatesRollback` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-M2 | `BR_M2_adminCannotSelfLockAndLockedLecturerIsHidden` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-M3 | `BR_M3_departmentInUseCannotDeleteAndUsedFieldIsHidden` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-M4 | `BR_M4_rejectsInvalidConfiguration`<br>`BR_M4_newConfigDoesNotChangeExistingCancellationPolicy` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-M5 | `BR_M5_aggregateRatesAndExcelReflectDatabase` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-N1 | `BR_N1_emailOnlyAfterCommitAndFailureCannotRollbackNotifications` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-S1 | `BR_S1_splitsRangeAndDiscardsRemainder` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-S2 | `BR_S2_rejectsPastAndOverlappingSlotsButAllowsAdjacent` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-S3 | `BR_S3_weeklyRepeatReportsSkippedAndEnforcesTwelveWeeks` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-S4 | `BR_S4_heldCannotCloseAndHistoricalSlotCannotDelete` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+| BR-S5 | `BR_S5_onlyOpenWithinBookingWindowAndActiveLecturerAreVisible` | [`BusinessRulesIT.java`](../backend/src/test/java/vn/edu/ptithcm/consulting/BusinessRulesIT.java) |
+
+Test bổ sung: `RBAC_andOwnershipReturnCorrectHttpStatuses` (401/403/quyền sở hữu) và `HTTP_contract_handlesMissingPathsPartsAndDateFilters` (404 đường dẫn, 400 thiếu file, bộ lọc ngày ISO của thống kê).
+
+Ca đồng thời: BR-B4 dùng 8 sinh viên và một slot thật: 1 thành công, 7 lỗi SLOT_NOT_AVAILABLE. BR-B1 dùng 8 slot cho một sinh viên: 3 thành công, 5 lỗi MAX_ACTIVE_EXCEEDED. Kiểm tra UNIQUE bằng INSERT trực tiếp, và kiểm tra ngân sách tối đa 2 SQL cho trang danh sách.
+
+Mốc biên: 24 giờ để đặt, 12 giờ để hủy và quá hạn một giây, 7 ngày để đánh giá, khóa 15 phút, JWT 8 giờ, scheduler gọi lại và cửa sổ nhắc lịch.

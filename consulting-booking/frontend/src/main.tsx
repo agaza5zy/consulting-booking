@@ -1,0 +1,11 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import {App,ConfigProvider} from 'antd';
+import viVN from 'antd/locale/vi_VN';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {BrowserRouter} from 'react-router-dom';
+import {AuthProvider} from './hooks/useAuth';
+import {AppRoutes} from './routes/AppRoutes';
+import './styles.css';
+const client=new QueryClient({defaultOptions:{queries:{retry:1,staleTime:30000,refetchOnWindowFocus:true}}});
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><ConfigProvider locale={viVN} theme={{token:{colorPrimary:'#a51c30',colorInfo:'#a51c30',colorText:'#223047',colorTextSecondary:'#768193',colorBorder:'#e3e7ee',borderRadius:9,fontFamily:'Inter, "Segoe UI", Arial, sans-serif',controlHeight:40},components:{Table:{headerBg:'#f8f9fb',headerColor:'#687487',cellPaddingBlock:19},Button:{primaryShadow:'none'},Card:{headerFontSize:16}}}} form={{validateMessages:{required:'Vui lòng nhập ${label}',types:{email:'Email chưa đúng định dạng',url:'Liên kết chưa hợp lệ'},string:{max:'Tối đa ${max} ký tự'}}}}><App><QueryClientProvider client={client}><BrowserRouter future={{v7_startTransition:true,v7_relativeSplatPath:true}}><AuthProvider><AppRoutes/></AuthProvider></BrowserRouter></QueryClientProvider></App></ConfigProvider></React.StrictMode>);

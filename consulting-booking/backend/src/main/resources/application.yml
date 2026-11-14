@@ -1,0 +1,49 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:13306/consulting_booking?connectionTimeZone=Asia/Ho_Chi_Minh&forceConnectionTimeZoneToSession=true}
+    username: ${DB_USER:consulting}
+    password: ${DB_PASSWORD:consulting_dev}
+    hikari:
+      maximum-pool-size: 30
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+  flyway:
+    enabled: true
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:11025}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_TLS:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  jackson:
+    time-zone: Asia/Ho_Chi_Minh
+server:
+  port: 8080
+  error:
+    include-message: never
+    include-stacktrace: never
+app:
+  jwt-secret: ${JWT_SECRET}
+  frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
+  upload-dir: ${UPLOAD_DIR:./uploads}
+  mail-from: ${MAIL_FROM:no-reply@ptithcm.edu.vn}
+  bootstrap-email: ${BOOTSTRAP_ADMIN_EMAIL:}
+  bootstrap-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+  scheduling-enabled: ${SCHEDULING_ENABLED:true}
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

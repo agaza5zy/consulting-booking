@@ -1,0 +1,35 @@
+name: Build and business rules
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: consulting-booking/backend/pom.xml
+      - run: mvn -B verify
+        working-directory: consulting-booking/backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-test-results
+          path: |
+            consulting-booking/backend/target/surefire-reports
+            consulting-booking/backend/target/failsafe-reports
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: consulting-booking/frontend/package-lock.json
+      - run: npm ci
+        working-directory: consulting-booking/frontend
+      - run: npm run build
+        working-directory: consulting-booking/frontend
