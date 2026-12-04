@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.mockito.Mockito.*;
-@SpringBootTest(properties={"app.jwt-secret=test-secret-at-least-thirty-two-bytes-long","app.scheduling-enabled=false","app.bootstrap-email=","app.bootstrap-password="})
+@SpringBootTest(properties={"app.jwt-secret=test-secret-at-least-thirty-two-bytes-long","app.scheduling-enabled=false","app.demo-data=false","app.bootstrap-email=","app.bootstrap-password="})
 @AutoConfigureMockMvc @Testcontainers @Import(BusinessRulesIT.ClockConfig.class)
 class BusinessRulesIT {
  @Container static final MySQLContainer<?> MYSQL=new MySQLContainer<>("mysql:8.0.44").withDatabaseName("consulting_booking").withCommand("--character-set-server=utf8mb4","--collation-server=utf8mb4_unicode_ci");
@@ -56,7 +56,7 @@ class BusinessRulesIT {
  LocalDateTime now() { return LocalDateTime.ofInstant(clock.instant(),clock.getZone()); }
  @BeforeEach void setup() {
   clock.set(Instant.parse("2026-11-14T10:00:00Z"));
-  for(String t:List.of("feedbacks","notifications","appointments","availability_slots","lecturer_fields","students","lecturers","users","activity_logs")) jdbc.update("delete from "+t);
+  for(String t:List.of("feedbacks","notifications","topic_sessions","appointments","availability_slots","lecturer_fields","students","lecturers","users","activity_logs")) jdbc.update("delete from "+t);
   int[] defaults={3,24,30,30,12,24,3,14};String[] keys={"MAX_ACTIVE_PER_STUDENT","MIN_BOOK_HOURS","MAX_BOOK_DAYS","SLOT_MINUTES","CANCEL_BEFORE_HOURS","RESPOND_HOURS","NO_SHOW_LIMIT","BLOCK_DAYS"};for(int i=0;i<keys.length;i++)jdbc.update("update system_configs set config_value=? where config_key=?",Integer.toString(defaults[i]),keys[i]);
   jdbc.update("update consulting_fields set is_active=1");
   hash=encoder.encode("Password1");student=user(Role.STUDENT);student2=user(Role.STUDENT);lecturer=user(Role.LECTURER);lecturer2=user(Role.LECTURER);admin=user(Role.ADMIN);clearInvocations(mail);
@@ -213,5 +213,299 @@ class BusinessRulesIT {
   mvc.perform(get("/api/does-not-exist").header("Authorization","Bearer "+token(student))).andExpect(status().isNotFound()).andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
   mvc.perform(multipart("/api/appointments/1/attachment").header("Authorization","Bearer "+token(student))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorCode").value("INVALID_INPUT"));
   mvc.perform(get("/api/admin/stats").param("from","2026-11-01T00:00:00").param("to","2026-12-01T00:00:00").header("Authorization","Bearer "+token(admin))).andExpect(status().isOk()).andExpect(jsonPath("$.summary.total").value(0));
+ }
+ @Autowired TopicSessionService topicService;
+ @Autowired TopicSessionRepository topicSessions;
+ vn.edu.ptithcm.consulting.dto.Views.TopicView topic(Long sid,int min,int max) {
+  return topicService.create(lecturer,new TopicCreate(sid,"Hướng dẫn thực tập","Nội dung","thực tập",1,Mode.OFFLINE,null,null,min,max));
+ }
+ void timeAt(LocalDateTime date) { clock.set(date.atZone(clock.getZone()).toInstant()); }
+ @Test void BR_T1_T10_T11_topicOwnershipDiscoveryAndAudit() throws Exception {
+  error("NOT_OWNER",()->topic(slot(lecturer2,48),1,3));
+  error("INVALID_CAPACITY",()->topic(slot(lecturer,50),4,3));
+  var t=topic(slot(lecturer,48),1,3);
+  assertThat(slots.findById(t.slotId()).orElseThrow().status).isEqualTo(SlotStatus.BOOKED);
+  topicService.register(student,t.id(),new TopicQuestion("Nộp hồ sơ khi nào?"));
+  assertThat(topicService.get(student2,t.id()).participants()).isEmpty();
+  assertThat(topicService.get(student2,t.id()).registered()).isOne();
+  assertThat(topicService.manage(lecturer,t.id()).participants()).singleElement().satisfies(p->assertThat(p.question()).isEqualTo("Nộp hồ sơ khi nào?"));
+  assertThat(logs.findAll()).anyMatch(log->log.action.equals("TOPIC_CREATED")).anyMatch(log->log.action.equals("TOPIC_REGISTERED"));
+  mvc.perform(get("/api/topics")).andExpect(status().isUnauthorized());
+  mvc.perform(get("/api/topics").param("q","thực tập").param("onlyAvailable","true").param("from",now().toString()).header("Authorization","Bearer "+token(student)))
+   .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id").value(t.id()));
+  mvc.perform(get("/api/lecturer/topics/"+t.id()).header("Authorization","Bearer "+token(student))).andExpect(status().isForbidden());
+  mvc.perform(get("/api/lecturer/topics/"+t.id()).header("Authorization","Bearer "+token(lecturer2))).andExpect(status().isForbidden());
+  mvc.perform(get("/api/lecturer/topics/"+t.id()).header("Authorization","Bearer "+token(admin))).andExpect(status().isOk());
+  mvc.perform(get("/api/topics/999999999").header("Authorization","Bearer "+token(student))).andExpect(status().isNotFound());
+ }
+ @Test void BR_T2_checksOtherAppointmentsAndBookingLimitInBothDirections() {
+  var t=topic(slot(lecturer,48),1,3);
+  Long overlapping=slot(lecturer2,48);
+  book(student,overlapping);
+  error("TIME_CONFLICT",()->topicService.register(student,t.id(),new TopicQuestion(null)));
+  topicService.register(student2,t.id(),new TopicQuestion(null));
+  error("SLOT_NOT_AVAILABLE",()->book(student2,t.slotId()));
+  Long otherOverlap=slot(user(Role.LECTURER),48);
+  error("TIME_CONFLICT",()->book(student2,otherOverlap));
+  configs.update(admin,"MAX_ACTIVE_PER_STUDENT","1");
+  error("MAX_ACTIVE_EXCEEDED",()->book(student2,slot(lecturer2,52)));
+ }
+ @ParameterizedTest @ValueSource(booleans={false,true})
+ void BR_T2_simultaneousTopicAndBookingRespectStudentLimitAndTimeConflict(boolean overlap) throws Exception {
+  if(!overlap) configs.update(admin,"MAX_ACTIVE_PER_STUDENT","1");
+  var t=topic(slot(lecturer,48),1,3);
+  Long other=slot(lecturer2,overlap?48:52);
+  var ready=new CountDownLatch(2);
+  var pool=Executors.newFixedThreadPool(2);
+  try {
+   var results=pool.invokeAll(List.<Callable<String>>of(
+    ()->{ready.countDown();ready.await();return outcome(()->topicService.register(student,t.id(),new TopicQuestion(null)));},
+    ()->{ready.countDown();ready.await();return outcome(()->book(student,other));}
+   ));
+   assertThat(List.of(results.get(0).get(),results.get(1).get())).containsExactlyInAnyOrder("OK",overlap?"TIME_CONFLICT":"MAX_ACTIVE_EXCEEDED");
+  } finally { pool.shutdownNow(); }
+ }
+ private String outcome(Runnable call) {
+  try { call.run(); return "OK"; } catch(BusinessException e) { return e.errorCode; }
+ }
+ @Test void BR_T3_tenStudentsCompeteForThreePlaces() throws Exception {
+  var t=topic(slot(lecturer,48),1,3);
+  var ids=new ArrayList<Long>();
+  for(int i=0;i<10;i++) ids.add(user(Role.STUDENT));
+  var ready=new CountDownLatch(ids.size());
+  var pool=Executors.newFixedThreadPool(ids.size());
+  try {
+   var results=pool.invokeAll(ids.stream().<Callable<String>>map(id->()->{
+    ready.countDown();ready.await();return outcome(()->topicService.register(id,t.id(),new TopicQuestion(null)));
+   }).toList());
+   var outcomes=new ArrayList<String>();
+   for(var result:results) outcomes.add(result.get());
+   assertThat(outcomes.stream().filter("OK"::equals).count()).isEqualTo(3);
+   assertThat(outcomes.stream().filter("TOPIC_FULL"::equals).count()).isEqualTo(7);
+  } finally { pool.shutdownNow(); }
+  assertThat(topicService.get(student,t.id()).status()).isEqualTo(TopicSession.Status.FULL);
+  var accepted=topicService.manage(lecturer,t.id()).participants().get(0);
+  topicService.unregister(accepted.studentId(),t.id());
+  assertThat(topicService.get(student,t.id()).status()).isEqualTo(TopicSession.Status.OPEN);
+ }
+ @Test void BR_T4_T5_deadlinesUseExactBoundaryAndSchedulerCancelsOnce() {
+  var t=topic(slot(lecturer,48),2,3);
+  timeAt(t.registrationDeadline());
+  topicService.register(student,t.id(),new TopicQuestion(null));
+  timeAt(t.registrationDeadline().plusSeconds(1));
+  error("REGISTRATION_CLOSED",()->topicService.register(student2,t.id(),new TopicQuestion(null)));
+  topicService.advance(t.id());
+  long count=notices.count();
+  topicService.advance(t.id());
+  assertThat(notices.count()).isEqualTo(count);
+  assertThat(topicService.get(student,t.id()).status()).isEqualTo(TopicSession.Status.CANCELLED);
+  assertThat(slots.findById(t.slotId()).orElseThrow().status).isEqualTo(SlotStatus.OPEN);
+ }
+ @Test void BR_T4_T6_cancelBoundaryAndLecturerLock() {
+  var first=topic(slot(lecturer,48),1,3);
+  var second=topic(slot(lecturer,50),1,3);
+  topicService.register(student,first.id(),new TopicQuestion(null));
+  topicService.register(student2,first.id(),new TopicQuestion(null));
+  timeAt(first.startTime().minusHours(12));
+  topicService.unregister(student,first.id());
+  timeAt(first.startTime().minusHours(12).plusSeconds(1));
+  error("CANCEL_TOO_LATE",()->topicService.unregister(student2,first.id()));
+  error("CANCEL_TOO_LATE",()->topicService.cancel(lecturer,first.id(),new Cancel("Đổi kế hoạch")));
+  topicService.cancel(lecturer,second.id(),new Cancel("Đổi kế hoạch"));
+  accounts.status(admin,lecturer,UserStatus.LOCKED);
+  assertThat(topicService.get(student2,first.id()).status()).isEqualTo(TopicSession.Status.CANCELLED);
+  assertThat(slots.findById(first.slotId()).orElseThrow().status).isEqualTo(SlotStatus.CLOSED);
+ }
+ @Test void BR_T7_T8_T9_remindersAttendanceNoShowAndReview() {
+  var t=topic(slot(lecturer,48),1,3);
+  topicService.register(student,t.id(),new TopicQuestion(null));
+  topicService.register(student2,t.id(),new TopicQuestion(null));
+  jdbc.update("update students set no_show_count=2 where user_id=?",student2);
+  timeAt(t.startTime().minusHours(24));
+  topicService.advance(t.id());
+  topicService.advance(t.id());
+  assertThat(notices.findAll().stream().filter(n->n.type.equals("TOPIC_REMINDER")).count()).isEqualTo(3);
+  timeAt(t.startTime().minusHours(1));
+  topicService.advance(t.id());
+  topicService.advance(t.id());
+  assertThat(notices.findAll().stream().filter(n->n.type.equals("TOPIC_REMINDER")).count()).isEqualTo(6);
+  start(t.slotId());
+  topicService.advance(t.id());
+  assertThat(topicService.get(student,t.id()).status()).isEqualTo(TopicSession.Status.IN_PROGRESS);
+  var result=new TopicResult("Giải đáp câu hỏi",null,List.of(
+   new TopicAttendance(student,TopicRegistration.Status.ATTENDED),new TopicAttendance(student2,TopicRegistration.Status.NO_SHOW)));
+  topicService.result(lecturer,t.id(),result);
+  error("INVALID_STATE",()->topicService.result(lecturer,t.id(),result));
+  assertThat(students.findById(student2).orElseThrow().bookingBlockedUntil).isEqualTo(now().plusDays(14));
+  error("NOT_ATTENDED",()->topicService.review(student2,t.id(),new Review(4,"Tốt")));
+  timeAt(t.endTime().plusDays(7));
+  assertThat(topicService.review(student,t.id(),new Review(4,"Tốt")).rating()).isEqualTo(4);
+  error("ALREADY_REVIEWED",()->topicService.review(student,t.id(),new Review(4,"Tốt")));
+  timeAt(t.endTime().plusDays(7).plusSeconds(1));
+  error("FEEDBACK_EXPIRED",()->topicService.review(student,t.id(),new Review(4,"Tốt")));
+ }
+
+ Long group(Long leader,Long sid,Long... invited) {
+  var codes=Arrays.stream(invited).map(id->students.findById(id).orElseThrow().studentCode).toList();
+  return booking.book(leader,new Book(sid,1,"Hướng dẫn đồ án",null,Mode.OFFLINE,codes)).id();
+ }
+ @Test void BR_N1_N2_N3_invitationDeadlineResponsesAndCancellation() {
+  long sid=slot(lecturer,48);
+  String own=students.findById(student).orElseThrow().studentCode;
+  error("INVALID_MEMBER_CODES",()->booking.book(student,new Book(sid,1,"Đồ án",null,Mode.OFFLINE,List.of(own))));
+  String other=students.findById(student2).orElseThrow().studentCode;
+  error("INVALID_MEMBER_CODES",()->booking.book(student,new Book(sid,1,"Đồ án",null,Mode.OFFLINE,List.of(other,other))));
+  Long third=user(Role.STUDENT);
+  long id=group(student,sid,student2,third);
+  confirm(id);
+  var deadline=booking.get(actor(student2,Role.STUDENT),id).invitationDeadline();
+  timeAt(deadline);
+  booking.groupResponse(student2,id,new GroupResponse("ACCEPT"));
+  booking.groupResponse(third,id,new GroupResponse("DECLINE"));
+  assertThat(appointments.activeCount(student2)).isOne();
+  assertThat(appointments.activeCount(third)).isZero();
+  booking.groupResponse(student2,id,new GroupResponse("WITHDRAW"));
+  assertThat(appointments.activeCount(student2)).isZero();
+  assertThat(appointments.findById(id).orElseThrow().status).isEqualTo(AppointmentStatus.CONFIRMED);
+  booking.cancel(actor(student,Role.STUDENT),id,new Cancel("Nhóm đổi kế hoạch"));
+  assertThat(slots.findById(sid).orElseThrow().status).isEqualTo(SlotStatus.OPEN);
+  assertThat(notices.findAll()).anyMatch(n->n.type.equals("GROUP_INVITED"));
+ }
+ @Test void BR_N4_N5_groupAccessFilesResultAndLeaderReview() throws Exception {
+  long sid=slot(lecturer,48),id=group(student,sid,student2);
+  assertThat(booking.get(actor(student2,Role.STUDENT),id).members()).hasSize(2);
+  Long outsider=user(Role.STUDENT);
+  error("NOT_OWNER",()->booking.get(actor(outsider,Role.STUDENT),id));
+  files.upload(actor(student,Role.STUDENT),id,new MockMultipartFile("file","a.pdf","application/pdf","%PDF-1.7".getBytes()));
+  error("NOT_OWNER",()->files.download(actor(student2,Role.STUDENT),id));
+  booking.groupResponse(student2,id,new GroupResponse("ACCEPT"));
+  assertThat(files.download(actor(student2,Role.STUDENT),id).mime()).isEqualTo("application/pdf");
+  error("NOT_OWNER",()->booking.cancel(actor(student2,Role.STUDENT),id,new Cancel("Từ chối")));
+  confirm(id);
+  start(sid);
+  booking.result(lecturer,id,new Result(AppointmentStatus.COMPLETED,"Đã hướng dẫn",null));
+  assertThat(booking.get(actor(student2,Role.STUDENT),id).resultNote()).isEqualTo("Đã hướng dẫn");
+  error("NOT_OWNER",()->booking.review(student2,id,new Review(4,"Tốt")));
+  assertThat(booking.review(student,id,new Review(4,"Tốt")).rating()).isEqualTo(4);
+ }
+ @Test void BR_N4_groupNoShowAppliesOnlyToLeader() {
+  long sid=slot(lecturer,48),id=group(student,sid,student2);
+  booking.groupResponse(student2,id,new GroupResponse("ACCEPT"));
+  confirm(id); start(sid);
+  booking.result(lecturer,id,new Result(AppointmentStatus.NO_SHOW,null,null));
+  assertThat(students.findById(student).orElseThrow().noShowCount).isOne();
+  assertThat(students.findById(student2).orElseThrow().noShowCount).isZero();
+ }
+ @Test void BR_N6_twoConcurrentAcceptancesAtSameTimeHaveOneWinner() throws Exception {
+  Long otherLeader=user(Role.STUDENT);
+  long one=group(student,slot(lecturer,48),student2);
+  long two=group(otherLeader,slot(lecturer2,48),student2);
+  var ready=new CountDownLatch(2);
+  var pool=Executors.newFixedThreadPool(2);
+  try {
+   var requests=pool.invokeAll(List.<Callable<String>>of(
+    ()->{ready.countDown();ready.await();return outcome(()->booking.groupResponse(student2,one,new GroupResponse("ACCEPT")));},
+    ()->{ready.countDown();ready.await();return outcome(()->booking.groupResponse(student2,two,new GroupResponse("ACCEPT")));}
+   ));
+   assertThat(List.of(requests.get(0).get(),requests.get(1).get())).containsExactlyInAnyOrder("OK","TIME_CONFLICT");
+  } finally { pool.shutdownNow(); }
+  assertThat(appointments.activeCount(student2)).isOne();
+ }
+
+ @Autowired vn.edu.ptithcm.consulting.config.DemoDataSeeder seeder;
+ @Autowired org.springframework.core.env.ConfigurableEnvironment environment;
+ @Test void demoSeederCanBeDisabledRejectsProdAndIsIdempotent() throws Exception {
+  var counts=demoCounts();
+  seeder.run();
+  assertThat(demoCounts()).isEqualTo(counts);
+  var source=new org.springframework.core.env.MapPropertySource("demo-test",Map.of("app.demo-data",true,"app.demo-password","DemoConnect2026"));
+  environment.getPropertySources().addFirst(source);
+  var profiles=environment.getActiveProfiles();
+  try {
+   environment.setActiveProfiles("prod");
+   assertThatThrownBy(()->seeder.run()).isInstanceOf(IllegalStateException.class).hasMessageContaining("prod");
+   assertThat(demoCounts()).isEqualTo(counts);
+   environment.setActiveProfiles(profiles);
+   seeder.run();
+   var populated=demoCounts();
+   assertThat(populated.get("users")-counts.get("users")).isEqualTo(43);
+   assertThat(populated.get("topic_sessions")).isEqualTo(8);
+   assertThat(populated.get("appointment_members")).isGreaterThanOrEqualTo(10);
+   assertThat(populated.get("feedbacks")+populated.get("topic_feedbacks")).isBetween(30L,50L);
+   seeder.run();
+   assertThat(demoCounts()).isEqualTo(populated);
+   var demo=users.findByEmail("student.demo@ptit.demo").orElseThrow();
+   assertThat(demo.mustChangePassword).isFalse();
+   assertThat(encoder.matches("DemoConnect2026",demo.passwordHash)).isTrue();
+   mvc.perform(get("/api/topics").header("Authorization","Bearer "+token(demo.id)))
+    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(6));
+   mvc.perform(get("/api/appointments/group-invitations").header("Authorization","Bearer "+token(demo.id)))
+    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+   mvc.perform(get("/api/admin/stats").header("Authorization","Bearer "+token(admin)))
+    .andExpect(status().isOk()).andExpect(jsonPath("$.topics.sessions").value(7));
+  } finally {
+   environment.setActiveProfiles(profiles);
+   environment.getPropertySources().remove(source.getName());
+  }
+ }
+ private Map<String,Long> demoCounts() {
+  var result=new LinkedHashMap<String,Long>();
+  for(String table:List.of("users","availability_slots","appointments","appointment_members","feedbacks","topic_sessions","topic_registrations","topic_feedbacks","notifications","activity_logs"))
+   result.put(table,jdbc.queryForObject("select count(*) from "+table,Long.class));
+  return result;
+ }
+
+ @Test void migrationsPreserveExistingV2BookingAndSlotConstraint() throws Exception {
+  String user=MYSQL.getUsername();
+  var prepare=MYSQL.execInContainer("mysql","-uroot","-p"+MYSQL.getPassword(),"-e",
+   "CREATE DATABASE migration_check CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON migration_check.* TO '"+user+"'@'%';");
+  assertThat(prepare.getExitCode()).isZero();
+  String url=MYSQL.getJdbcUrl().replace("/consulting_booking","/migration_check");
+  var builder=org.flywaydb.core.Flyway.configure().dataSource(url,user,MYSQL.getPassword());
+  builder.target("2").load().migrate();
+  var old=new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(url,user,MYSQL.getPassword()));
+  old.update("insert into users(id,email,password_hash,full_name,role) values (1,'old@student.test','test','Sinh viên','STUDENT'),(2,'old@teacher.test','test','Giảng viên','LECTURER')");
+  old.update("insert into students(user_id,student_code) values (1,'OLD-SV')");
+  old.update("insert into lecturers(user_id,lecturer_code) values (2,'OLD-GV')");
+  old.update("insert into availability_slots(id,lecturer_id,start_time,end_time,mode,status) values (1,2,'2026-11-18 08:00:00','2026-11-18 08:30:00','OFFLINE','HELD')");
+  String snapshot="{\"maxActive\":3,\"minBookHours\":24,\"maxBookDays\":30,\"slotMinutes\":30,\"cancelBeforeHours\":12,\"respondHours\":24,\"noShowLimit\":3,\"blockDays\":14}";
+  old.update("insert into appointments(code,student_id,lecturer_id,slot_id,topic,mode,policy_snapshot) values ('LH-OLD',1,2,1,'Lịch cũ','OFFLINE',?)",snapshot);
+  org.flywaydb.core.Flyway.configure().dataSource(url,user,MYSQL.getPassword()).load().migrate();
+  assertThat(old.queryForObject("select is_group from appointments where code='LH-OLD'",Boolean.class)).isFalse();
+  assertThat(configs.restore(old.queryForObject("select policy_snapshot from appointments where code='LH-OLD'",String.class)).groupMaxMembers()).isEqualTo(6);
+  assertThat(old.queryForObject("select config_value from system_configs where config_key='TOPIC_MAX_PARTICIPANTS'",String.class)).isEqualTo("30");
+  assertThatThrownBy(()->old.update("insert into appointments(code,student_id,lecturer_id,slot_id,topic,mode,policy_snapshot) values ('LH-DUP',1,2,1,'Trùng lịch','OFFLINE',?)",snapshot))
+   .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+ }
+
+ @Test void topicAndGroupRoutesEnforceRoleAndMissingIds() throws Exception {
+  var getPaths=Map.of(
+   "/api/topics",student,"/api/topics/mine",student,"/api/topics/99999999",student,
+   "/api/lecturer/topics",lecturer,"/api/lecturer/topics/99999999",lecturer,"/api/admin/topics",admin,
+   "/api/appointments/group-invitations",student,"/api/appointments/group-candidates?q=SV",student);
+  for(var route:getPaths.entrySet()) {
+   mvc.perform(get(route.getKey())).andExpect(status().isUnauthorized());
+   Long wrong=route.getValue().equals(student)?lecturer:student;
+   mvc.perform(get(route.getKey()).header("Authorization","Bearer "+token(wrong))).andExpect(status().isForbidden());
+   mvc.perform(get(route.getKey()).header("Authorization","Bearer "+token(route.getValue())))
+    .andExpect(route.getKey().endsWith("/99999999")?status().isNotFound():status().isOk());
+  }
+  var posts=Map.of(
+   "/api/topics/99999999/register","{}",
+   "/api/topics/99999999/unregister","{}",
+   "/api/topics/99999999/feedback","{\"rating\":5}",
+   "/api/lecturer/topics","{\"slotId\":99999999,\"topic\":\"Tư vấn\",\"mode\":\"OFFLINE\",\"minParticipants\":1,\"maxParticipants\":3}",
+   "/api/lecturer/topics/99999999/cancel","{\"reason\":\"Đổi lịch\"}",
+   "/api/lecturer/topics/99999999/result","{\"resultNote\":\"Kết quả\",\"attendance\":[]}",
+   "/api/appointments/99999999/group-response","{\"action\":\"ACCEPT\"}");
+  for(var route:posts.entrySet()) {
+   var base=post(route.getKey()).contentType("application/json").content(route.getValue());
+   mvc.perform(base).andExpect(status().isUnauthorized());
+   boolean forLecturer=route.getKey().startsWith("/api/lecturer/");
+   mvc.perform(post(route.getKey()).contentType("application/json").content(route.getValue())
+    .header("Authorization","Bearer "+token(forLecturer?student:lecturer))).andExpect(status().isForbidden());
+   mvc.perform(post(route.getKey()).contentType("application/json").content(route.getValue())
+    .header("Authorization","Bearer "+token(forLecturer?lecturer:student))).andExpect(status().isNotFound());
+  }
  }
 }

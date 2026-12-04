@@ -9,6 +9,7 @@ import java.util.*;
 public interface NotificationRepository extends JpaRepository<Notification,Long> {
 
  Page<Notification> findByUserId(Long id,Pageable page);
+ boolean existsByUserIdAndType(Long userId,String type);
  long countByUserIdAndReadFalse(Long id);
 
 }

@@ -26,7 +26,8 @@ public class ViewService {
  }
  public SlotView slot(AvailabilitySlot s) { return new SlotView(s.id,s.lecturerId,s.startTime,s.endTime,s.mode,s.location,s.meetingLink,s.status,s.endTime.isBefore(time.now())); }
  public AppointmentView appointment(Appointment a) { return appointment(a,slots.findById(a.slotId).orElseThrow(),users.findById(a.studentId).orElseThrow(),users.findById(a.lecturerId).orElseThrow()); }
- public AppointmentView appointment(Appointment a,AvailabilitySlot s,User student,User lecturer) { return new AppointmentView(a.id,a.code,a.studentId,student.fullName,a.lecturerId,lecturer.fullName,slot(s),a.fieldId,a.topic,a.description,a.mode,a.status,a.rejectReason,a.cancelReason,a.cancelledBy,a.resultNote,a.followUpNote,a.attachmentUrl!=null,a.createdAt); }
+ public AppointmentView appointment(Appointment a,AvailabilitySlot s,User student,User lecturer) { return appointment(a,s,student,lecturer,List.of(),null,true); }
+ public AppointmentView appointment(Appointment a,AvailabilitySlot s,User student,User lecturer,List<MemberView> members,java.time.LocalDateTime deadline,boolean mayReadResult) { return new AppointmentView(a.id,a.code,a.studentId,student.fullName,a.lecturerId,lecturer.fullName,slot(s),a.fieldId,a.topic,a.description,a.mode,a.status,a.rejectReason,a.cancelReason,a.cancelledBy,mayReadResult?a.resultNote:null,mayReadResult?a.followUpNote:null,mayReadResult&&a.attachmentUrl!=null,a.createdAt,a.group,members,deadline); }
  public PageResult<AppointmentView> appointments(Page<Appointment> page) {
   var slotMap=slots.findAllById(page.map(a->a.slotId).getContent()).stream().collect(Collectors.toMap(s->s.id,s->s));
   var ids=new HashSet<Long>(); page.forEach(a->{ids.add(a.studentId);ids.add(a.lecturerId);});

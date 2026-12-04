@@ -9,7 +9,7 @@ import vn.edu.ptithcm.consulting.entity.*;
 import vn.edu.ptithcm.consulting.repository.UserRepository;
 import vn.edu.ptithcm.consulting.util.Time;
 import vn.edu.ptithcm.consulting.dto.Requests;
-@Component @RequiredArgsConstructor
+@Component @RequiredArgsConstructor @org.springframework.core.annotation.Order(10)
 public class BootstrapAdmin implements CommandLineRunner {
  private final UserRepository users; private final PasswordEncoder encoder; private final Time time;
  @Value("${app.bootstrap-email}") private String email; @Value("${app.bootstrap-password}") private String password;

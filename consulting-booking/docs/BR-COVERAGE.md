@@ -42,3 +42,27 @@ Test bổ sung: `RBAC_andOwnershipReturnCorrectHttpStatuses` (401/403/quyền s�
 Ca đồng thời: BR-B4 dùng 8 sinh viên và một slot thật: 1 thành công, 7 lỗi SLOT_NOT_AVAILABLE. BR-B1 dùng 8 slot cho một sinh viên: 3 thành công, 5 lỗi MAX_ACTIVE_EXCEEDED. Kiểm tra UNIQUE bằng INSERT trực tiếp, và kiểm tra ngân sách tối đa 2 SQL cho trang danh sách.
 
 Mốc biên: 24 giờ để đặt, 12 giờ để hủy và quá hạn một giây, 7 ngày để đánh giá, khóa 15 phút, JWT 8 giờ, scheduler gọi lại và cửa sổ nhắc lịch.
+
+## Buổi theo chủ đề
+
+| Quy tắc | Ca kiểm thử trong BusinessRulesIT |
+|---|---|
+| BR-T1, BR-T10, BR-T11 | `BR_T1_T10_T11_topicOwnershipDiscoveryAndAudit` |
+| BR-T2 | `BR_T2_checksOtherAppointmentsAndBookingLimitInBothDirections`, `BR_T2_simultaneousTopicAndBookingRespectStudentLimitAndTimeConflict` |
+| BR-T3 | `BR_T3_tenStudentsCompeteForThreePlaces` |
+| BR-T4, BR-T5 | `BR_T4_T5_deadlinesUseExactBoundaryAndSchedulerCancelsOnce` |
+| BR-T6 | `BR_T4_T6_cancelBoundaryAndLecturerLock` |
+| BR-T7, BR-T8, BR-T9 | `BR_T7_T8_T9_remindersAttendanceNoShowAndReview` |
+
+`ConfigPolicyTest.readsLegacySnapshotWithNewDefaults` kiểm tra JSON từ lịch cũ và vòng ghi/đọc lại.
+
+## Lịch nhóm và dữ liệu mẫu
+
+| Quy tắc | Ca kiểm thử trong BusinessRulesIT |
+|---|---|
+| BR-N1, BR-N2, BR-N3 | `BR_N1_N2_N3_invitationDeadlineResponsesAndCancellation` |
+| BR-N4, BR-N5 | `BR_N4_N5_groupAccessFilesResultAndLeaderReview`, `BR_N4_groupNoShowAppliesOnlyToLeader` |
+| BR-N6 | `BR_N6_twoConcurrentAcceptancesAtSameTimeHaveOneWinner` |
+| Nạp mẫu | `demoSeederCanBeDisabledRejectsProdAndIsIdempotent` |
+
+`topicAndGroupRoutesEnforceRoleAndMissingIds` kiểm tra 401, 403 và 404 theo tuyến. `migrationsPreserveExistingV2BookingAndSlotConstraint` kiểm tra nâng cấp MySQL V2 có lịch và giữ ràng buộc slot.

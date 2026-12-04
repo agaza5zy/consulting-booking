@@ -43,6 +43,8 @@ app:
   mail-from: ${MAIL_FROM:no-reply@ptithcm.edu.vn}
   bootstrap-email: ${BOOTSTRAP_ADMIN_EMAIL:}
   bootstrap-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+  demo-data: ${DEMO_DATA:false}
+  demo-password: ${DEMO_PASSWORD:DemoConnect2026}
   scheduling-enabled: ${SCHEDULING_ENABLED:true}
 springdoc:
   swagger-ui:

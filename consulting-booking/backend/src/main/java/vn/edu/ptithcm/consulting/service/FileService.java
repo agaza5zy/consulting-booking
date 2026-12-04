@@ -50,7 +50,7 @@ public class FileService {
  }
  private Path safe(String name) { Path dir=Path.of(directory).toAbsolutePath().normalize(); Path p=dir.resolve(name).normalize(); if(!p.startsWith(dir)||!p.getParent().equals(dir)) throw BusinessException.missing(); return p; }
  @Transactional(readOnly=true) public Download download(Actor actor,Long id) {
-  var a=appointments.findById(id).orElseThrow(BusinessException::missing); service.participant(actor,a); if(a.attachmentUrl==null) throw BusinessException.missing(); Path path=safe(a.attachmentUrl); if(!Files.isRegularFile(path)) throw BusinessException.missing();
+  var a=appointments.findById(id).orElseThrow(BusinessException::missing); service.downloadParticipant(actor,a); if(a.attachmentUrl==null) throw BusinessException.missing(); Path path=safe(a.attachmentUrl); if(!Files.isRegularFile(path)) throw BusinessException.missing();
   String ext=a.attachmentUrl.substring(a.attachmentUrl.lastIndexOf('.')+1); String mime=switch(ext) { case "pdf"->"application/pdf"; case "png"->"image/png"; case "jpg"->"image/jpeg"; default->"application/vnd.openxmlformats-officedocument.wordprocessingml.document"; };
   return new Download(new FileSystemResource(path),"tai-lieu-"+a.code+"."+ext,mime);
  }

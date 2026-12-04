@@ -7,6 +7,7 @@ public class Appointment {
 @Id @GeneratedValue(strategy=GenerationType.IDENTITY) public Long id;
 
 @Column(length=20,nullable=false,unique=true) public String code;
+@Column(name="is_group") public boolean group;
 public Long studentId;
 public Long lecturerId;
 public Long slotId;

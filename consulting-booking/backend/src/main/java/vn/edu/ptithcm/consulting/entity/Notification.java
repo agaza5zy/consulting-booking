@@ -8,6 +8,7 @@ public class Notification {
 
 public Long userId;
 public Long appointmentId;
+public Long topicSessionId;
 @Column(length=30) public String type;
 @Column(length=150) public String title;
 @Column(length=500) public String content;

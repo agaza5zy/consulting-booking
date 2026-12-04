@@ -34,6 +34,8 @@ services:
       SMTP_HOST: mailhog
       SMTP_PORT: 1025
       UPLOAD_DIR: /data/uploads
+      DEMO_DATA: ${DEMO_DATA:-true}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-DemoConnect2026}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       TZ: Asia/Ho_Chi_Minh
@@ -45,7 +47,7 @@ services:
     restart: unless-stopped
   frontend:
     build: ./frontend
-    ports: ["127.0.0.1:${FRONTEND_PORT:-5173}:80"]
+    ports: ["0.0.0.0:${FRONTEND_PORT:-5173}:80"]
     depends_on: [backend]
     restart: unless-stopped
 volumes:

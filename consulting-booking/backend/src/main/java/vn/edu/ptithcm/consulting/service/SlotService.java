@@ -13,6 +13,7 @@ import java.time.*;
 import java.util.*;
 @Service @RequiredArgsConstructor
 public class SlotService {
+ private final TopicSessionRepository topics;
  private final AvailabilitySlotRepository slots; private final UserRepository users; private final AppointmentRepository appointments; private final ConfigService configs; private final ViewService views; private final Time time;
  @Transactional public SlotReport create(Long owner,Slots r) {
   users.lock(owner).orElseThrow(BusinessException::missing);
@@ -36,7 +37,7 @@ public class SlotService {
  @Transactional public void state(Long owner,Long id,SlotStatus next) {
   var s=owned(owner,id); if((s.status!=SlotStatus.OPEN&&s.status!=SlotStatus.CLOSED)||(next!=SlotStatus.OPEN&&next!=SlotStatus.CLOSED)) throw BusinessException.conflict("SLOT_IN_USE","Khung giờ đang có lịch hẹn; hãy hủy lịch trước"); s.status=next;
  }
- @Transactional public void delete(Long owner,Long id) { var s=owned(owner,id); if((s.status!=SlotStatus.OPEN&&s.status!=SlotStatus.CLOSED)||appointments.existsBySlotId(id)) throw BusinessException.conflict("SLOT_HAS_HISTORY","Khung giờ đã có lịch hẹn chỉ được đóng"); slots.delete(s); }
+ @Transactional public void delete(Long owner,Long id) { var s=owned(owner,id); if((s.status!=SlotStatus.OPEN&&s.status!=SlotStatus.CLOSED)||appointments.existsBySlotId(id)||topics.existsBySlotId(id)) throw BusinessException.conflict("SLOT_HAS_HISTORY","Khung giờ đã có lịch hẹn chỉ được đóng"); slots.delete(s); }
  private AvailabilitySlot owned(Long owner,Long id) { var s=slots.lock(id).orElseThrow(BusinessException::missing); if(!s.lecturerId.equals(owner)) throw BusinessException.forbidden("NOT_OWNER","Khung giờ không thuộc về bạn"); return s; }
  @Transactional(readOnly=true) public PageResult<SlotView> visible(Long lecturer,Pageable page) { var p=configs.policy(); var now=time.now(); return PageResult.of(slots.visible(lecturer,now.plusHours(p.minBookHours()),now.plusDays(p.maxBookDays()),page).map(views::slot)); }
  @Transactional(readOnly=true) public PageResult<SlotView> mine(Long owner,Pageable page) { return PageResult.of(slots.findByLecturerId(owner,page).map(views::slot)); }

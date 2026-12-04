@@ -127,3 +127,14 @@ Các tệp khung rỗng Java/JSX cũ đã được thay bằng package `vn.edu.p
 - `scripts/test-docker.ps1`
 
 Ngoài thư mục dự án: README.md gốc, .gitignore, .gitattributes và .github/workflows/ci.yml.
+
+## Chủ đề, lịch nhóm và dữ liệu mẫu
+
+| Tệp hoặc nhóm tệp | Trách nhiệm |
+|---|---|
+| `V3__topic_group_config.sql`, `V4__topic_sessions.sql`, `V5__appointment_members.sql` | Cấu hình, buổi theo chủ đề, đăng ký, đánh giá và thành viên |
+| `TopicSessionService`, `TopicController`, `TopicJobs` | Vòng đời buổi chủ đề, API phân quyền, nhắc lịch và tự hủy |
+| `GroupMembershipService`, `AppointmentService`, `AppointmentController`, `FileService` | Mời, phản hồi, giới hạn đặt lịch và quyền xem lịch nhóm |
+| `DemoDataSeeder`, `application.yml`, `compose.yaml`, `.env.example` | Nạp tài khoản và lịch mẫu theo cấu hình |
+| `TopicsPage.tsx`, `LecturersPage.tsx`, `AppointmentsPage.tsx`, `StatsPage.tsx`, `SettingsPage.tsx` | Màn chủ đề, chọn thành viên, phản hồi lời mời, thống kê và cấu hình |
+| `BusinessRulesIT`, `ConfigPolicyTest`, `scripts/smoke.py` | Kiểm thử quy tắc, dữ liệu mẫu, snapshot cũ và luồng HTTP |

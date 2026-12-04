@@ -15,6 +15,7 @@ import vn.edu.ptithcm.consulting.exception.BusinessException;
 import vn.edu.ptithcm.consulting.util.Time;
 @Service @RequiredArgsConstructor
 public class AccountService {
+ private final TopicSessionService topics;
  private final UserRepository users; private final StudentRepository students; private final LecturerRepository lecturers; private final DepartmentRepository departments; private final AvailabilitySlotRepository slots;
  private final AppointmentService appointments; private final PasswordEncoder passwords; private final NotificationService notifications; private final AuditService audit; private final ViewService views; private final Time time; private final Validator validator;
  @Transactional public UserView create(Long actor,Account r) {
@@ -38,13 +39,13 @@ public class AccountService {
   if(u.role==Role.LECTURER) { var l=lecturers.findById(id).orElseThrow(); l.departmentId=r.departmentId(); if(r.code()!=null) l.lecturerCode=r.code().trim(); }
   audit.log(actor,"ACCOUNT_UPDATED","USER",id,"Cập nhật hồ sơ tài khoản"); return views.user(u);
  }
- @Transactional public void status(Long actor,Long id,UserStatus next) {
+ @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public void status(Long actor,Long id,UserStatus next) {
   if(actor.equals(id)&&next==UserStatus.LOCKED) throw BusinessException.bad("SELF_LOCK","Bạn không thể tự khóa tài khoản của mình");
   // Lock slots before appointment rows; serializes admin cancellation with bookings and lecturer actions.
   slots.lockAll(id);
   var u=users.lock(id).orElseThrow(BusinessException::missing); if(u.status==next) return;
   u.status=next; u.updatedAt=time.now();
-  if(next==UserStatus.LOCKED&&u.role==Role.LECTURER) appointments.cancelForLockedLecturer(actor,id);
+  if(next==UserStatus.LOCKED&&u.role==Role.LECTURER) { appointments.cancelForLockedLecturer(actor,id); topics.cancelForLockedLecturer(actor,id); }
   audit.log(actor,next==UserStatus.LOCKED?"ACCOUNT_LOCKED":"ACCOUNT_UNLOCKED","USER",id,"Cập nhật trạng thái tài khoản");
  }
  @Transactional public void unblock(Long actor,Long id,boolean resetCount) {

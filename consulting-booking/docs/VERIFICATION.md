@@ -50,3 +50,12 @@ Những số liệu này xác minh một trường hợp tải đọc cục bộ
 - Cài cron backup hằng ngày, sao lưu volume uploads, thử phục hồi trên database riêng.
 - Email chạy trong tiến trình theo đặc tả: không có hàng đợi bền để khôi phục email khi tiến trình bị tắt đột ngột sau commit.
 - Vite còn cảnh báo chunk dùng chung lớn hơn 500 KB trước gzip; đã tách route và vendor. Build thành công, nhưng cần đo thời gian tải trang trên đường truyền triển khai.
+
+## Xác minh chủ đề, lịch nhóm và dữ liệu mẫu ngày 04/12/2026
+
+- Maven verify đạt **66/66 ca**, gồm 4 ca thuần Java và 62 ca tích hợp trên MySQL 8.0.44. Bao gồm tranh 3 chỗ với 10 sinh viên, kiểm tra trùng giờ và hạn mức giữa hai loại lịch, và hai lời mời nhóm trùng giờ.
+- Flyway áp dụng V1–V5 trên database trống. Bài kiểm tra nâng cấp tạo dữ liệu lịch tại V2 rồi áp dụng V3–V5, đối chiếu snapshot cũ và xác nhận `uk_active_slot` vẫn chặn bản ghi trùng.
+- `npm ci` và `npm run build` thành công. Vite cảnh báo một chunk lớn hơn 500 KB trước khi nén.
+- Docker Compose build thành công bằng Java 17 và Node 22. Stack kiểm thử dùng volume mới, frontend trả HTTP 200 và tài khoản mẫu đăng nhập được với `.env` chưa có biến demo.
+- Smoke HTTP chạy qua đặt, tải tệp, duyệt và hủy lịch cá nhân, đăng ký rồi hủy chủ đề, mời thành viên, chấp nhận và hủy lịch nhóm. Cùng một phiên xác thực được dùng trước và sau restart để so sánh số bản ghi mà không thêm lần đăng nhập vào nhật ký.
+- Backend với `DEMO_DATA=false` khởi động trên schema trống. SQL trả 0 tài khoản demo, 0 lịch hẹn, 0 chủ đề và 0 thành viên. Test trên MySQL cũng kiểm tra profile `prod` từ chối nạp.

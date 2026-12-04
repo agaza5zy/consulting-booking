@@ -26,6 +26,27 @@ ADMIN khởi tạo lấy từ `BOOTSTRAP_ADMIN_EMAIL` và `BOOTSTRAP_ADMIN_PASSW
 
 Các cổng có thể đổi bằng `DB_PORT`, `SMTP_PORT`, `MAILHOG_PORT`, `BACKEND_PORT`, `FRONTEND_PORT`; khi đổi cổng frontend phải cập nhật cả `FRONTEND_ORIGIN`. Container backend vẫn dùng cổng 8080 và SMTP 1025 trên mạng nội bộ Compose. Không cần chạy `database/schema.sql` thủ công: Flyway tự tạo schema và dữ liệu cấu hình. Không dùng schema cũ có `audit_logs`/`password_reset_tokens` để khởi tạo.
 
+## Dữ liệu mẫu và tài khoản
+
+Docker Compose bật `DEMO_DATA` mặc định, kể cả khi `.env` cũ chưa có biến này. Khi chạy backend ngoài Compose, mặc định là tắt. Đặt `DEMO_DATA=false` để bỏ qua bước nạp. Profile `prod` từ chối khởi động nếu bật dữ liệu mẫu.
+
+| Tài khoản | Vai trò | Mật khẩu phát triển |
+|---|---|---|
+| `admin@ptit.local` | Quản trị | `BOOTSTRAP_ADMIN_PASSWORD` trong `.env`, đổi ở lần đăng nhập đầu |
+| `lecturer.demo@ptit.demo`, `gv01@ptit.demo` đến `gv11@ptit.demo` | Giảng viên | `DEMO_PASSWORD`, mặc định `DemoConnect2026` |
+| `student.demo@ptit.demo`, `sv01@ptit.demo` đến `sv30@ptit.demo` | Sinh viên | `DEMO_PASSWORD`, mặc định `DemoConnect2026` |
+
+Tài khoản và lịch mẫu được nhận diện bằng email và mã riêng. Khởi động lại bổ sung khung giờ rảnh của giảng viên mẫu khi sắp hết. Thay đổi `DEMO_PASSWORD` chỉ áp dụng cho tài khoản mới tạo. `sv29` có hai lần vắng mặt, `sv30` bị chặn đặt lịch và `gv11` bị khóa tài khoản.
+
+Giảng viên mở buổi theo chủ đề trên một khung giờ còn trống. Sinh viên đăng ký để giữ chỗ và có thể gửi trước câu hỏi. Khi đặt lịch nhóm, trưởng nhóm chọn sinh viên muốn mời bằng tên hoặc mã. Lời mời nằm trong **Lịch hẹn của tôi → Lời mời nhóm**.
+
+| Khóa cấu hình | Mặc định | Phạm vi |
+|---|---:|---|
+| `TOPIC_REGISTER_BEFORE_HOURS` | 24 giờ | 1–720 |
+| `TOPIC_CANCEL_BEFORE_HOURS` | 12 giờ | 1–720 |
+| `TOPIC_MAX_PARTICIPANTS` | 30 người | 2–200 |
+| `GROUP_MAX_MEMBERS` | 6 người, gồm trưởng nhóm | 2–20 |
+
 ## Phát triển không build Docker image
 
 Yêu cầu Java 17, Maven 3.6.3+, Node 22, Docker Desktop đang chạy.
@@ -73,15 +94,7 @@ python scripts/smoke.py
 Remove-Item Env:RUN_LOAD
 ```
 
-Smoke tạo tài khoản Demo, buộc đổi mật khẩu qua API, cập nhật hồ sơ, công bố slot, đặt/xác nhận/hủy và xác minh OpenAPI. Script không in mật khẩu/token. Với database phát triển mà smoke đã chạy:
-
-| Vai trò | Email | Mật khẩu phát triển |
-|---|---|---|
-| ADMIN | admin@ptit.local | AdminConnect2026 |
-| LECTURER | lecturer.demo@ptit.local | LecturerConnect2026 |
-| STUDENT | student.demo@ptit.local | StudentConnect2026 |
-
-Nếu chưa chạy smoke, dùng tài khoản bootstrap trong `.env`, không dùng bảng Demo. Khi dùng email bootstrap khác, script lấy email đó từ `.env`. Không chạy script Demo trên production. Smoke lặp lại sẽ thêm một lịch thử đã hủy, không xóa lịch sử.
+Smoke dùng tài khoản mẫu sẵn có khi seeder đã chạy. Khi tắt seeder, script tạo tài khoản kiểm thử riêng và đọc mật khẩu tạm từ MailHog. Smoke kiểm tra đặt lịch, tệp đính kèm, xác nhận, hủy, OpenAPI và dữ liệu chủ đề/lịch nhóm khi có mẫu. Mỗi lần chạy lưu lịch thử đã hủy. Khi bật dữ liệu mẫu, smoke còn đăng ký rồi hủy chủ đề và kiểm tra lời mời nhóm qua HTTP.
 
 `load_test.py` cũng chạy riêng được với `LOAD_TOKEN` trong biến môi trường; không đưa token vào tham số dòng lệnh. Kết quả là phép đo đọc danh sách, không đại diện mọi luồng ghi hay dữ liệu production.
 
@@ -98,7 +111,11 @@ Mã Java nằm trong `vn.edu.ptithcm.consulting`. Controller nhận/validate DTO
 | Giảng viên | `GET /api/lecturers`, `/{id}`, `/{id}/slots`, `/{id}/feedbacks` |
 | Lịch rảnh GV | `GET/POST /api/lecturer/slots`, `PATCH/DELETE /api/lecturer/slots/{id}` |
 | Lịch hẹn | `GET/POST /api/appointments`, `GET /{id}`; `POST /{id}/decision`, `/cancel`, `/result`, `/feedback` |
-| Tài liệu | `POST/GET /api/appointments/{id}/attachment` (multipart field `file` khi upload) |
+| Khám phá chủ đề | `GET /api/topics`, `GET /api/topics/{id}`, `GET /api/topics/mine` |
+| Đăng ký chủ đề | `POST /api/topics/{id}/register`, `/unregister`, `/feedback` |
+| Quản lý chủ đề | `GET /api/admin/topics`, `GET/POST /api/lecturer/topics`, `GET /api/lecturer/topics/{id}`, `POST /{id}/cancel`, `/{id}/result` |
+| Lịch nhóm | `POST /api/appointments` với `memberCodes`, `GET /api/appointments?groupOnly=true` |
+| Lời mời nhóm | `GET /api/appointments/group-candidates?q=…`, `GET /api/appointments/group-invitations`, `POST /api/appointments/{id}/group-response` với `ACCEPT`, `DECLINE` hoặc `WITHDRAW` || Tài liệu | `POST/GET /api/appointments/{id}/attachment` (multipart field `file` khi upload) |
 | Thông báo | `GET /api/notifications`, `/unread`; `PATCH /api/notifications/{id}/read` |
 | Tài khoản ADMIN | `GET/POST /api/admin/users`, `PUT /{id}`, `PATCH /{id}/status`, `POST /{id}/unblock`, `/import`; `GET /template` |
 | Danh mục | `GET /api/departments`, `/api/fields`; `POST/PUT/DELETE /api/admin/departments`, `/api/admin/fields` |
@@ -139,7 +156,7 @@ Tạo thư mục `backups` trước khi cài cron; sao chép bản sao sang nơi
 
 ## Vận hành và giới hạn xác minh
 
-Compose là môi trường phát triển, bind cổng vào loopback. Production cần reverse proxy HTTPS, origin chính xác, secret riêng, SMTP thật (`SMTP_HOST/PORT/USER/PASSWORD/AUTH/TLS`), volume lưu bền và lịch backup đã cài. Không commit `.env`, uploads, mật khẩu hay JWT. Không có SSO, thanh toán, tư vấn nhóm, push, app mobile hoặc tự tạo phòng họp.
+Compose là môi trường phát triển, bind cổng vào loopback. Tắt `DEMO_DATA` khi triển khai production. Production cần reverse proxy HTTPS, origin chính xác, secret riêng, SMTP thật (`SMTP_HOST/PORT/USER/PASSWORD/AUTH/TLS`), volume lưu bền và lịch backup đã cài. Không commit `.env`, uploads, mật khẩu hay JWT. Không có SSO, thanh toán, push, app mobile hoặc tự tạo phòng họp.
 
 Email được gửi bất đồng bộ trong tiến trình theo đặc tả; không có hàng đợi bền nếu tiến trình bị tắt đột ngột ngay sau commit. Phép đo tải cục bộ dùng dữ liệu nhỏ; cần kiểm tra tải với dữ liệu và phần cứng triển khai thực tế để xác nhận SLA. Không có kiểm thử tự động toàn bộ trình duyệt; đã kiểm tra thủ công luồng sinh viên trên giao diện và dùng MockMvc cho API/RBAC.
 

@@ -21,8 +21,21 @@ import vn.edu.ptithcm.consulting.service.*;
 import vn.edu.ptithcm.consulting.util.Pages;
 @RestController @RequestMapping("/api/appointments") @RequiredArgsConstructor
 public class AppointmentController {
- private final AppointmentService appointments; private final FileService files;
- @GetMapping public PageResult<AppointmentView> list(@AuthenticationPrincipal Actor a,@RequestParam(required=false) AppointmentStatus status,@RequestParam(required=false) Long lecturerId,@RequestParam(required=false) Long studentId,@PageableDefault(sort="createdAt",direction=Sort.Direction.DESC) Pageable p) { return appointments.list(a,status,lecturerId,studentId,Pages.check(p,"id","createdAt","status","code")); }
+ private final AppointmentService appointments; private final FileService files; private final GroupMembershipService groups;
+ @GetMapping public PageResult<AppointmentView> list(@AuthenticationPrincipal Actor a,@RequestParam(required=false) AppointmentStatus status,@RequestParam(required=false) Long lecturerId,@RequestParam(required=false) Long studentId,@RequestParam(required=false) Boolean groupOnly,@PageableDefault(sort="createdAt",direction=Sort.Direction.DESC) Pageable p) { return appointments.list(a,status,lecturerId,studentId,groupOnly,false,Pages.check(p,"id","createdAt","status","code")); }
+ @GetMapping("/group-invitations") @PreAuthorize("hasRole('STUDENT')")
+ public PageResult<AppointmentView> invitations(@AuthenticationPrincipal Actor a,@PageableDefault(sort="createdAt",direction=Sort.Direction.DESC) Pageable p) {
+  return appointments.list(a,null,null,null,true,true,Pages.check(p,"id","createdAt","status","code"));
+ }
+ @GetMapping("/group-candidates") @PreAuthorize("hasRole('STUDENT')")
+ public PageResult<GroupCandidate> candidates(@AuthenticationPrincipal Actor a,@RequestParam String q,Pageable p) {
+  if(q.strip().length()<2||q.length()>100) throw vn.edu.ptithcm.consulting.exception.BusinessException.bad("INVALID_SEARCH","Nhập từ 2 đến 100 ký tự để tìm sinh viên");
+  return groups.search(a.id(),q,Pages.check(p));
+ }
+ @PostMapping("/{id}/group-response") @PreAuthorize("hasRole('STUDENT')")
+ public void respond(@AuthenticationPrincipal Actor a,@PathVariable Long id,@Valid @RequestBody GroupResponse input) {
+  appointments.groupResponse(a.id(),id,input);
+ }
  @GetMapping("/{id}") public AppointmentView get(@AuthenticationPrincipal Actor a,@PathVariable Long id) { return appointments.get(a,id); }
  @PostMapping @PreAuthorize("hasRole('STUDENT')") @ResponseStatus(HttpStatus.CREATED) public AppointmentView book(@AuthenticationPrincipal Actor a,@Valid @RequestBody Book r) { return appointments.book(a.id(),r); }
  @PostMapping("/{id}/decision") @PreAuthorize("hasRole('LECTURER')") public AppointmentView decide(@AuthenticationPrincipal Actor a,@PathVariable Long id,@Valid @RequestBody Decision r) { return appointments.decide(a.id(),id,r); }
