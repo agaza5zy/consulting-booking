@@ -105,6 +105,10 @@ public class DemoDataSeeder implements CommandLineRunner {
   profile.bio="Hồ sơ minh họa. Hỗ trợ sinh viên lên kế hoạch học tập, thực tập và phát triển đề tài.";
   for(int j=0;j<=i%3;j++) profile.fieldIds.add(fieldIds.get((i+j)%fieldIds.size()));
   lecturers.save(profile);
+  if(i==0) {
+   var cutoff=now.minusDays(configs.get("SLOT_RETENTION_DAYS"));
+   for(int days=1;days<=3;days++) fixtureSlot(u.id,cutoff.minusDays(days),now,SlotStatus.OPEN);
+  }
   audit.log(u.id,"DEMO_ACCOUNT","USER",u.id,"Tạo hồ sơ giảng viên mẫu");
   return u.id;
  }

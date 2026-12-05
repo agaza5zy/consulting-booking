@@ -2,6 +2,7 @@ export type Role='STUDENT'|'LECTURER'|'ADMIN';
 export type Status='PENDING'|'CONFIRMED'|'REJECTED'|'EXPIRED'|'CANCELLED'|'IN_PROGRESS'|'COMPLETED'|'NO_SHOW';
 export interface Page<T>{content:T[];page:number;size:number;totalElements:number;totalPages:number}
 export interface User{ id:number;email:string;fullName:string;phone:string|null;role:Role;status:'ACTIVE'|'LOCKED';avatarUrl?:string;mustChangePassword:boolean;code?:string;className?:string;departmentId?:number;academicTitle?:string;officeRoom?:string;bio?:string;fieldIds:number[];noShowCount:number;bookingBlockedUntil?:string }
+export interface LecturerSlotQuery {page:number;size:number;sort:string;includePast:boolean}
 export interface Slot {id:number;lecturerId:number;startTime:string;endTime:string;mode:'OFFLINE'|'ONLINE'|'BOTH';location?:string;meetingLink?:string;status:'OPEN'|'HELD'|'BOOKED'|'CLOSED';past:boolean}
 export type GroupMemberStatus="INVITED"|"ACCEPTED"|"DECLINED"|"REMOVED";
 export interface GroupMember {studentId:number;name:string;code:string;role:"LEADER"|"MEMBER";status:GroupMemberStatus;respondedAt?:string}

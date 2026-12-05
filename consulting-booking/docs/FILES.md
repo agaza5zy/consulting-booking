@@ -138,3 +138,5 @@ Ngoài thư mục dự án: README.md gốc, .gitignore, .gitattributes và .git
 | `DemoDataSeeder`, `application.yml`, `compose.yaml`, `.env.example` | Nạp tài khoản và lịch mẫu theo cấu hình |
 | `TopicsPage.tsx`, `LecturersPage.tsx`, `AppointmentsPage.tsx`, `StatsPage.tsx`, `SettingsPage.tsx` | Màn chủ đề, chọn thành viên, phản hồi lời mời, thống kê và cấu hình |
 | `BusinessRulesIT`, `ConfigPolicyTest`, `scripts/smoke.py` | Kiểm thử quy tắc, dữ liệu mẫu, snapshot cũ và luồng HTTP |
+
+V6__expired_slot_cleanup.sql khai báo cấu hình và chỉ mục. SlotCleanupService thực hiện dọn theo lô, AppointmentJobs lập lịch, AvailabilitySlotRepository chọn ứng viên. SlotController và SlotService hỗ trợ includePast. AvailabilityPage và SettingsPage cung cấp công tắc xem lịch và cấu hình dọn. DemoDataSeeder tạo ví dụ lịch trống quá hạn. BusinessRulesIT và SlotSchedulerTest xác minh BR-K1–K8 và điều kiện tạo job.

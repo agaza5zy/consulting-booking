@@ -40,5 +40,8 @@ public class SlotService {
  @Transactional public void delete(Long owner,Long id) { var s=owned(owner,id); if((s.status!=SlotStatus.OPEN&&s.status!=SlotStatus.CLOSED)||appointments.existsBySlotId(id)||topics.existsBySlotId(id)) throw BusinessException.conflict("SLOT_HAS_HISTORY","Khung giờ đã có lịch hẹn chỉ được đóng"); slots.delete(s); }
  private AvailabilitySlot owned(Long owner,Long id) { var s=slots.lock(id).orElseThrow(BusinessException::missing); if(!s.lecturerId.equals(owner)) throw BusinessException.forbidden("NOT_OWNER","Khung giờ không thuộc về bạn"); return s; }
  @Transactional(readOnly=true) public PageResult<SlotView> visible(Long lecturer,Pageable page) { var p=configs.policy(); var now=time.now(); return PageResult.of(slots.visible(lecturer,now.plusHours(p.minBookHours()),now.plusDays(p.maxBookDays()),page).map(views::slot)); }
- @Transactional(readOnly=true) public PageResult<SlotView> mine(Long owner,Pageable page) { return PageResult.of(slots.findByLecturerId(owner,page).map(views::slot)); }
+ @Transactional(readOnly=true) public PageResult<SlotView> mine(Long owner,boolean includePast,Pageable page) {
+  var result=includePast?slots.findByLecturerId(owner,page):slots.findByLecturerIdAndEndTimeGreaterThanEqual(owner,time.now(),page);
+  return PageResult.of(result.map(views::slot));
+ }
 }

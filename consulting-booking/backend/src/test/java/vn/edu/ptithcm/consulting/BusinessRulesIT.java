@@ -214,6 +214,116 @@ class BusinessRulesIT {
   mvc.perform(multipart("/api/appointments/1/attachment").header("Authorization","Bearer "+token(student))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorCode").value("INVALID_INPUT"));
   mvc.perform(get("/api/admin/stats").param("from","2026-11-01T00:00:00").param("to","2026-12-01T00:00:00").header("Authorization","Bearer "+token(admin))).andExpect(status().isOk()).andExpect(jsonPath("$.summary.total").value(0));
  }
+ @Autowired SlotCleanupService cleanup;
+
+ @Test void BR_K1_K2_K6_K7_keepHistoryAndStrictCutoff() {
+  var cutoff=now().minusDays(30);
+  Long edge=slot(lecturer,cutoff.minusMinutes(30));
+  Long old=slot(lecturer2,cutoff.minusMinutes(30).minusSeconds(1));
+  Long closed=slot(lecturer,cutoff.minusDays(1));
+  slotService.state(lecturer,closed,SlotStatus.CLOSED);
+  var keep=new ArrayList<Long>(List.of(edge,slot(lecturer,cutoff.plusDays(1)),slot(lecturer,48)));
+  for(var state:List.of("HELD","BOOKED")) {
+   Long sid=slot(lecturer,cutoff.minusDays(keep.size()+2));
+   jdbc.update("update availability_slots set status=? where id=?",state,sid);
+   keep.add(sid);
+  }
+  for(var status:AppointmentStatus.values()) {
+   Long sid=slot(lecturer,cutoff.minusDays(20+status.ordinal()));
+   jdbc.update("insert into appointments(code,student_id,lecturer_id,slot_id,topic,mode,status,policy_snapshot) values (?,?,?,?,'Tư vấn','OFFLINE',?,?)",
+    "HISTORY"+status.ordinal(),student,lecturer,sid,status.name(),configs.snapshot(configs.policy()));
+   keep.add(sid);
+  }
+  Long topicSlot=slot(lecturer,49);
+  var topic=topic(topicSlot,1,3);
+  topicService.cancel(lecturer,topic.id(),new Cancel("Đổi lịch"));
+  jdbc.update("update availability_slots set start_time=?,end_time=? where id=?",cutoff.minusDays(60),cutoff.minusDays(60).plusMinutes(30),topicSlot);
+  keep.add(topicSlot);
+  var before=stats.report("month",null,null,null,null);
+  var history=appointments.count();
+  assertThat(cleanup.cleanupExpired()).isEqualTo(2);
+  assertThat(slots.findAllById(List.of(old,closed))).isEmpty();
+  assertThat(slots.findAllById(keep)).hasSize(keep.size());
+  assertThat(appointments.count()).isEqualTo(history);
+  assertThat(stats.report("month",null,null,null,null)).isEqualTo(before);
+  assertThat(cleanup.cleanupExpired()).isZero();
+  assertThat(logs.findAll().stream().filter(l->l.action.equals("SLOT_CLEANUP")).count()).isOne();
+ }
+ @Test void BR_K3_bookingCommitSurvivesConcurrentCleanup() throws Exception {
+  Long sid=slot(lecturer,48);
+  var booked=new CountDownLatch(1);
+  var release=new CountDownLatch(1);
+  var pool=Executors.newFixedThreadPool(2);
+  try {
+   var bookingFuture=pool.submit(()->tx.execute(transaction->{
+    var id=book(student,sid);
+    booked.countDown();
+    try { if(!release.await(20,TimeUnit.SECONDS)) throw new IllegalStateException(); }
+    catch(InterruptedException ex) { throw new IllegalStateException(ex); }
+    return id;
+   }));
+   assertThat(booked.await(20,TimeUnit.SECONDS)).isTrue();
+   timeAt(now().plusDays(40));
+   assertThat(slots.cleanupCandidates(now().minusDays(30),0,PageRequest.of(0,200))).contains(sid);
+   var cleaning=pool.submit(cleanup::cleanupExpired);
+   release.countDown();
+   assertThat(cleaning.get(30,TimeUnit.SECONDS)).isZero();
+   assertThat(appointments.findById(bookingFuture.get(30,TimeUnit.SECONDS))).isPresent();
+   assertThat(slots.existsById(sid)).isTrue();
+   Long stale=slot(lecturer,now().minusDays(50));
+   assertThat(cleanup.cleanupExpired()).isOne();
+   error("SLOT_NOT_AVAILABLE",()->book(student,stale));
+  } finally { release.countDown(); pool.shutdownNow(); }
+ }
+ @Test void BR_K4_batchRollbackContinuesAndNextRunRetries() {
+  var rows=new ArrayList<Object[]>();
+  for(int i=0;i<450;i++) {
+   var start=now().minusDays(60).plusMinutes(i);
+   rows.add(new Object[]{lecturer,start,start.plusMinutes(1)});
+  }
+  jdbc.batchUpdate("insert into availability_slots(lecturer_id,start_time,end_time,mode,status) values (?,?,?,'OFFLINE','OPEN')",rows);
+  var references=jdbc.queryForList("select table_name from information_schema.key_column_usage where table_schema=database() and referenced_table_name='availability_slots' and referenced_column_name='id'",String.class);
+  assertThat(references).containsExactlyInAnyOrder("appointments","topic_sessions");
+  var plan=jdbc.queryForList("explain select s.id from availability_slots s where s.id>0 and s.status in ('OPEN','CLOSED') and s.end_time<? and not exists(select 1 from appointments a where a.slot_id=s.id) and not exists(select 1 from topic_sessions t where t.slot_id=s.id) order by s.id limit 200",now().minusDays(30));
+  assertThat(plan.toString()).contains("ix_slots_cleanup");
+  Long fail=jdbc.queryForObject("select min(id)+10 from availability_slots",Long.class);
+  jdbc.execute("create table cleanup_test_hold(slot_id bigint primary key, foreign key(slot_id) references availability_slots(id))");
+  try { jdbc.update("insert into cleanup_test_hold(slot_id) values (?)",fail); assertThat(cleanup.cleanupExpired()).isEqualTo(250); }
+  finally { jdbc.execute("drop table cleanup_test_hold"); }
+  assertThat(cleanup.cleanupExpired()).isEqualTo(200);
+  assertThat(slots.count()).isZero();
+ }
+ @Test void BR_K5_cleanupConfiguration() throws Exception {
+  slot(lecturer,now().minusDays(31));
+  try {
+   configs.update(admin,"SLOT_CLEANUP_ENABLED","0");
+   assertThat(cleanup.cleanupExpired()).isZero();
+   assertThat(slots.count()).isOne();
+   assertThat(logs.findAll()).noneMatch(l->l.action.equals("SLOT_CLEANUP"));
+   for(String key:List.of("SLOT_RETENTION_DAYS","BLOCK_DAYS","GROUP_MAX_MEMBERS"))
+    error("INVALID_CONFIG",()->configs.update(admin,key,"0"));
+   error("INVALID_CONFIG",()->configs.update(admin,"SLOT_CLEANUP_ENABLED","2"));
+   error("INVALID_CONFIG",()->configs.update(admin,"SLOT_RETENTION_DAYS","366"));
+   mvc.perform(get("/api/admin/configs").header("Authorization","Bearer "+token(admin))).andExpect(status().isOk())
+    .andExpect(jsonPath("$[*].key",org.hamcrest.Matchers.hasItems("SLOT_CLEANUP_ENABLED","SLOT_RETENTION_DAYS")));
+  } finally { configs.update(admin,"SLOT_CLEANUP_ENABLED","1"); }
+ }
+ @Test void BR_K8_lecturerListsPastOnRequestInTwoQueries() throws Exception {
+  slot(lecturer,now().minusHours(2));slot(lecturer,48);slot(lecturer,50);
+  String auth="Bearer "+token(lecturer);
+  mvc.perform(get("/api/lecturer/slots").header("Authorization",auth)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+  mvc.perform(get("/api/lecturer/slots").param("includePast","true").header("Authorization",auth)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3));
+  var sql=entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+  sql.setStatisticsEnabled(true);
+  try {
+   for(boolean include:List.of(false,true)) {
+    sql.clear();
+    slotService.mine(lecturer,include,PageRequest.of(0,1));
+    assertThat(sql.getPrepareStatementCount()).isLessThanOrEqualTo(2);
+   }
+  } finally { sql.setStatisticsEnabled(false); }
+ }
+
  @Autowired TopicSessionService topicService;
  @Autowired TopicSessionRepository topicSessions;
  vn.edu.ptithcm.consulting.dto.Views.TopicView topic(Long sid,int min,int max) {

@@ -23,7 +23,7 @@ import vn.edu.ptithcm.consulting.util.Pages;
 public class SlotController {
  private final SlotService slots;
  @GetMapping("/lecturers/{id}/slots") @PreAuthorize("hasRole('STUDENT')") public PageResult<SlotView> visible(@PathVariable Long id,@PageableDefault(sort="startTime") Pageable p) { return slots.visible(id,Pages.check(p,"id","startTime","endTime")); }
- @GetMapping("/lecturer/slots") @PreAuthorize("hasRole('LECTURER')") public PageResult<SlotView> mine(@AuthenticationPrincipal Actor a,@PageableDefault(sort="startTime") Pageable p) { return slots.mine(a.id(),Pages.check(p,"id","startTime","endTime","status")); }
+ @GetMapping("/lecturer/slots") @PreAuthorize("hasRole('LECTURER')") public PageResult<SlotView> mine(@AuthenticationPrincipal Actor a,@RequestParam(defaultValue="false") boolean includePast,@PageableDefault(sort="startTime") Pageable p) { return slots.mine(a.id(),includePast,Pages.check(p,"id","startTime","endTime","status")); }
  @PostMapping("/lecturer/slots") @PreAuthorize("hasRole('LECTURER')") @ResponseStatus(HttpStatus.CREATED) public SlotReport create(@AuthenticationPrincipal Actor a,@Valid @RequestBody Slots r) { return slots.create(a.id(),r); }
  @PatchMapping("/lecturer/slots/{id}") @PreAuthorize("hasRole('LECTURER')") public void state(@AuthenticationPrincipal Actor a,@PathVariable Long id,@Valid @RequestBody SlotState r) { slots.state(a.id(),id,r.status()); }
  @DeleteMapping("/lecturer/slots/{id}") @PreAuthorize("hasRole('LECTURER')") public void delete(@AuthenticationPrincipal Actor a,@PathVariable Long id) { slots.delete(a.id(),id); }

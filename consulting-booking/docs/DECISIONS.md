@@ -44,3 +44,9 @@
 - Khi giảng viên ghi vắng mặt, bộ đếm chỉ tăng cho trưởng nhóm. Chỉ trưởng nhóm gửi đánh giá. Thành viên đã chấp nhận đọc được kết quả và tải tài liệu.
 - Flyway V3–V5 mở rộng schema ban đầu gồm 12 bảng. V1 và V2 giữ nguyên. JSON lịch cũ lấy mặc định 24 giờ, 12 giờ, 30 người và 6 người cho bốn khóa mới.
 - Seeder dùng email `@ptit.demo` và mã hồ sơ riêng. Có 12 giảng viên và 31 sinh viên để bao phủ cả tài khoản chính lẫn tất cả địa chỉ được yêu cầu. Seeder ghi thông báo minh họa tại chỗ và giữ mật khẩu bootstrap quản trị riêng.
+
+## Dọn lịch rảnh quá hạn
+
+Giữ mặc định 30 ngày để giảng viên còn xem lại gần một tháng lịch rảnh. Hai khóa điều khiển vận hành được đọc khi job bắt đầu và nằm ngoài snapshot nghiệp vụ của từng lịch. Mỗi lô tối đa 200 ID theo thứ tự tăng dần, khóa lại từng slot trong giao dịch READ COMMITTED. Lô lỗi rollback, job tiếp tục với ID lớn hơn và thử lại các slot còn lại vào đêm sau. Nhật ký tổng kết được ghi một lần khi có xóa thành công. Nếu tiến trình dừng giữa chừng, các lô đã commit có thể chưa có dòng tổng kết.
+
+Giao diện hiển thị chú thích chung về thời hạn của ADMIN. Ba slot OPEN mẫu đã qua được tạo cùng giao dịch khởi tạo hồ sơ giảng viên mẫu chính, nên khởi động lại sau khi dọn sẽ không tái tạo chúng. Các lịch và buổi chủ đề mẫu trong quá khứ tiếp tục giữ slot lịch sử.

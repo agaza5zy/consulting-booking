@@ -9,14 +9,22 @@ import vn.edu.ptithcm.consulting.exception.BusinessException;
 import java.util.*;
 @Service @RequiredArgsConstructor
 public class ConfigService {
- public static final Map<String,Integer> LIMITS=Map.ofEntries(
-  Map.entry("MAX_ACTIVE_PER_STUDENT",100), Map.entry("MIN_BOOK_HOURS",720),
-  Map.entry("MAX_BOOK_DAYS",365), Map.entry("SLOT_MINUTES",240),
-  Map.entry("CANCEL_BEFORE_HOURS",720), Map.entry("RESPOND_HOURS",720),
-  Map.entry("NO_SHOW_LIMIT",100), Map.entry("BLOCK_DAYS",365),
-  Map.entry("TOPIC_REGISTER_BEFORE_HOURS",720), Map.entry("TOPIC_CANCEL_BEFORE_HOURS",720),
-  Map.entry("TOPIC_MAX_PARTICIPANTS",200), Map.entry("GROUP_MAX_MEMBERS",20));
- private static final Map<String,Integer> MINIMUMS=Map.of("TOPIC_MAX_PARTICIPANTS",2,"GROUP_MAX_MEMBERS",2);
+ private record Bounds(int min,int max) {}
+ private static final Map<String,Bounds> LIMITS=Map.ofEntries(
+  Map.entry("MAX_ACTIVE_PER_STUDENT",new Bounds(1,100)),
+  Map.entry("MIN_BOOK_HOURS",new Bounds(1,720)),
+  Map.entry("MAX_BOOK_DAYS",new Bounds(1,365)),
+  Map.entry("SLOT_MINUTES",new Bounds(1,240)),
+  Map.entry("CANCEL_BEFORE_HOURS",new Bounds(1,720)),
+  Map.entry("RESPOND_HOURS",new Bounds(1,720)),
+  Map.entry("NO_SHOW_LIMIT",new Bounds(1,100)),
+  Map.entry("BLOCK_DAYS",new Bounds(1,365)),
+  Map.entry("TOPIC_REGISTER_BEFORE_HOURS",new Bounds(1,720)),
+  Map.entry("TOPIC_CANCEL_BEFORE_HOURS",new Bounds(1,720)),
+  Map.entry("TOPIC_MAX_PARTICIPANTS",new Bounds(2,200)),
+  Map.entry("GROUP_MAX_MEMBERS",new Bounds(2,20)),
+  Map.entry("SLOT_CLEANUP_ENABLED",new Bounds(0,1)),
+  Map.entry("SLOT_RETENTION_DAYS",new Bounds(1,365)));
  private static final Map<String,Integer> SNAPSHOT_DEFAULTS=Map.of(
   "topicRegisterBeforeHours",24,"topicCancelBeforeHours",12,"topicMaxParticipants",30,"groupMaxMembers",6);
  private final SystemConfigRepository configs; private final AuditService audit; private final ObjectMapper json;
@@ -36,8 +44,8 @@ public class ConfigService {
  @Transactional(readOnly=true) public List<ConfigView> list() { return configs.findAllById(LIMITS.keySet()).stream().map(c->new ConfigView(c.configKey,c.configValue,c.description)).toList(); }
  @Transactional public void update(Long actor,String key,String value) {
   if(!LIMITS.containsKey(key)) throw BusinessException.missing();
-  int n; try { n=Integer.parseInt(value); } catch(NumberFormatException e) { throw BusinessException.bad("INVALID_CONFIG","Cấu hình phải là số nguyên dương"); }
-  int lower=MINIMUMS.getOrDefault(key,1); if(n<lower||n>LIMITS.get(key)) throw BusinessException.bad("INVALID_CONFIG","Giá trị phải trong khoảng "+lower+"–"+LIMITS.get(key));
+  int n; try { n=Integer.parseInt(value); } catch(NumberFormatException e) { throw BusinessException.bad("INVALID_CONFIG","Cấu hình phải là số nguyên"); }
+  var bounds=LIMITS.get(key); if(n<bounds.min()||n>bounds.max()) throw BusinessException.bad("INVALID_CONFIG","Giá trị phải trong khoảng "+bounds.min()+"–"+bounds.max());
   // Serialize configuration writers and keep a consistent booking window.
   var all=configs.findAllById(LIMITS.keySet());
   var ordered=all.stream().sorted(Comparator.comparing(c->c.configKey)).map(c->configs.lock(c.configKey).orElseThrow()).toList();

@@ -66,3 +66,11 @@ Mốc biên: 24 giờ để đặt, 12 giờ để hủy và quá hạn một gi
 | Nạp mẫu | `demoSeederCanBeDisabledRejectsProdAndIsIdempotent` |
 
 `topicAndGroupRoutesEnforceRoleAndMissingIds` kiểm tra 401, 403 và 404 theo tuyến. `migrationsPreserveExistingV2BookingAndSlotConstraint` kiểm tra nâng cấp MySQL V2 có lịch và giữ ràng buộc slot.
+
+| Quy tắc dọn khung giờ | Ca kiểm thử |
+|---|---|
+| BR-K1, K2, K6, K7 – bảo vệ lịch sử, mốc cắt, audit, thống kê | BR_K1_K2_K6_K7_keepHistoryAndStrictCutoff |
+| BR-K3 – khóa và kiểm tra lại | BR_K3_bookingCommitSurvivesConcurrentCleanup |
+| BR-K4 – lô độc lập, thử lại sau rollback | BR_K4_batchRollbackContinuesAndNextRunRetries |
+| BR-K5 – bật/tắt và giới hạn | BR_K5_cleanupConfiguration, SlotSchedulerTest |
+| BR-K8 – danh sách phân trang | BR_K8_lecturerListsPastOnRequestInTwoQueries |
